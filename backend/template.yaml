@@ -1,0 +1,484 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run — Winter Relief Logistics Platform
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        DONATIONS_TABLE: !Ref DonationsTable
+        REQUESTS_TABLE: !Ref RequestsTable
+        ALLOCATIONS_TABLE: !Ref AllocationsTable
+        DELIVERIES_TABLE: !Ref DeliveriesTable
+        USERS_TABLE: !Ref UsersTable
+        ORGANIZATIONS_TABLE: !Ref OrganizationsTable
+        ACTIVITY_TABLE: !Ref ActivityTable
+        CORS_ORIGIN: !Sub "https://${AWS::StackName}.amplifyapp.com"
+        DEMO_MODE: "false"
+    Tracing: Active
+  Api:
+    Cors:
+      AllowMethods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+      AllowHeaders: "'Content-Type,Authorization,X-Correlation-ID'"
+      AllowOrigin: "'*'"
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+  DemoMode:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+
+Resources:
+
+  # ─── API Gateway ────────────────────────────────────────────────────────────
+  BlanketRunApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub blanketrun-api-${Environment}
+      StageName: !Ref Environment
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !GetAtt UserPool.Arn
+        AddDefaultAuthorizerToCorsPreflight: false
+      AccessLogSetting:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingBurstLimit: 100
+          ThrottlingRateLimit: 50
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/apigateway/blanketrun-${Environment}
+      RetentionInDays: 30
+
+  # ─── Cognito ────────────────────────────────────────────────────────────────
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub blanketrun-users-${Environment}
+      AutoVerifiedAttributes: [email]
+      UsernameAttributes: [email]
+      Schema:
+        - Name: role
+          AttributeDataType: String
+          Mutable: true
+        - Name: organizationId
+          AttributeDataType: String
+          Mutable: true
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub blanketrun-client-${Environment}
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  # ─── Lambda Functions ────────────────────────────────────────────────────────
+  DonationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub blanketrun-donations-${Environment}
+      CodeUri: src/
+      Handler: handlers.donations.handler
+      Description: Manages donation inventory CRUD
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DonationsTable
+      Events:
+        ListDonations:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/donations
+            Method: GET
+        CreateDonation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/donations
+            Method: POST
+        GetDonation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/donations/{id}
+            Method: GET
+        UpdateDonation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/donations/{id}
+            Method: PATCH
+
+  RequestsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub blanketrun-requests-${Environment}
+      CodeUri: src/
+      Handler: handlers.requests.handler
+      Description: Manages shelter supply requests
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RequestsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DeliveriesTable
+      Events:
+        ListRequests:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/requests
+            Method: GET
+        CreateRequest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/requests
+            Method: POST
+        GetRequest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/requests/{id}
+            Method: GET
+        UpdateRequest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/requests/{id}
+            Method: PATCH
+        CancelRequest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/requests/{id}/cancel
+            Method: POST
+
+  MatchesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub blanketrun-matches-${Environment}
+      CodeUri: src/
+      Handler: handlers.matches.handler
+      Description: Smart matching engine and atomic allocation
+      Timeout: 60
+      MemorySize: 512
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DonationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RequestsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AllocationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DeliveriesTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref OrganizationsTable
+      Events:
+        ListMatches:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/matches
+            Method: GET
+        PreviewMatch:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/matches/preview
+            Method: POST
+        CreateAllocation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/allocations
+            Method: POST
+
+  DeliveriesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub blanketrun-deliveries-${Environment}
+      CodeUri: src/
+      Handler: handlers.deliveries.handler
+      Description: Volunteer delivery workflow
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DeliveriesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RequestsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DonationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AllocationsTable
+      Events:
+        ListDeliveries:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/deliveries
+            Method: GET
+        GetDelivery:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/deliveries/{id}
+            Method: GET
+        ClaimDelivery:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/deliveries/{id}/claim
+            Method: POST
+        PickupDelivery:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/deliveries/{id}/pickup
+            Method: POST
+        TransitDelivery:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/deliveries/{id}/transit
+            Method: POST
+        DeliverDelivery:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/deliveries/{id}/deliver
+            Method: POST
+        ConfirmDelivery:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/deliveries/{id}/confirm
+            Method: POST
+
+  DashboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub blanketrun-dashboard-${Environment}
+      CodeUri: src/
+      Handler: handlers.dashboard.handler
+      Description: Dashboard KPIs, impact metrics, and activity log
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref DonationsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref RequestsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref DeliveriesTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref ActivityTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref OrganizationsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        GetDashboard:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/dashboard
+            Method: GET
+        GetImpact:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/impact
+            Method: GET
+        GetActivity:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /api/v1/activity
+            Method: GET
+
+  # ─── DynamoDB Tables ────────────────────────────────────────────────────────
+  DonationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub blanketrun-donations-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - { AttributeName: donationId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+        - { AttributeName: category, AttributeType: S }
+        - { AttributeName: city, AttributeType: S }
+      KeySchema:
+        - { AttributeName: donationId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: orgDonationsIndex
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: categoryCityIndex
+          KeySchema:
+            - { AttributeName: category, KeyType: HASH }
+            - { AttributeName: city, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub blanketrun-requests-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - { AttributeName: requestId, AttributeType: S }
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+        - { AttributeName: urgency, AttributeType: S }
+      KeySchema:
+        - { AttributeName: requestId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: shelterRequestsIndex
+          KeySchema:
+            - { AttributeName: shelterId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: urgencyIndex
+          KeySchema:
+            - { AttributeName: urgency, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  AllocationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub blanketrun-allocations-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: allocationId, AttributeType: S }
+        - { AttributeName: donationId, AttributeType: S }
+        - { AttributeName: requestId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: allocationId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: donationAllocationsIndex
+          KeySchema:
+            - { AttributeName: donationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: requestAllocationsIndex
+          KeySchema:
+            - { AttributeName: requestId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  DeliveriesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub blanketrun-deliveries-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - { AttributeName: deliveryId, AttributeType: S }
+        - { AttributeName: volunteerId, AttributeType: S }
+        - { AttributeName: status, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: deliveryId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: volunteerDeliveriesIndex
+          KeySchema:
+            - { AttributeName: volunteerId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: statusDeliveriesIndex
+          KeySchema:
+            - { AttributeName: status, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub blanketrun-users-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+
+  OrganizationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub blanketrun-organizations-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: type, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: organizationId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: typeIndex
+          KeySchema:
+            - { AttributeName: type, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  ActivityTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub blanketrun-activity-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: activityId, AttributeType: S }
+        - { AttributeName: entityId, AttributeType: S }
+        - { AttributeName: timestamp, AttributeType: S }
+      KeySchema:
+        - { AttributeName: activityId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: entityActivityIndex
+          KeySchema:
+            - { AttributeName: entityId, KeyType: HASH }
+            - { AttributeName: timestamp, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  # ─── CloudWatch ─────────────────────────────────────────────────────────────
+  LambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub blanketrun-lambda-errors-${Environment}
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway URL
+    Value: !Sub https://${BlanketRunApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Cognito App Client ID
+    Value: !Ref UserPoolClient
