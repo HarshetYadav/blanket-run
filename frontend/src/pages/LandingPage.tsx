@@ -10,8 +10,9 @@ import {
   Users,
   Zap,
 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { DEMO_IMPACT } from '../data/demoData'
+import * as api from '../api/demoApi'
 
 const STEPS = [
   { icon: Package, title: 'Donate Supplies', desc: 'Donation centers register available winter essentials with quantities and pickup details.' },
@@ -39,6 +40,11 @@ const AWS_SERVICES = [
 ]
 
 export function LandingPage() {
+  const { data: impact } = useQuery({
+    queryKey: ['impact-metrics'],
+    queryFn: api.getImpactMetrics,
+  })
+
   return (
     <div className="min-h-screen bg-white font-sans">
       {/* Nav */}
@@ -105,14 +111,14 @@ export function LandingPage() {
       {/* Impact Numbers */}
       <section className="bg-[#F5F7FA] py-16">
         <div className="max-w-6xl mx-auto px-6 text-center">
-          <p className="text-sm text-[#64748B] mb-2">Demo platform statistics — seeded data for demonstration</p>
+          <p className="text-sm text-[#64748B] mb-2">Demo platform statistics — updates as you interact with the demo</p>
           <h2 className="text-3xl font-bold text-[#172B4D] mb-10">Community Impact</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[
-              { value: DEMO_IMPACT.totalItemsDelivered.toLocaleString(), label: 'Items Delivered' },
-              { value: DEMO_IMPACT.sheltersSupported, label: 'Shelters Supported' },
-              { value: DEMO_IMPACT.completedDeliveries, label: 'Deliveries Completed' },
-              { value: DEMO_IMPACT.activeVolunteers, label: 'Active Volunteers' },
+              { value: (impact?.totalItemsDelivered ?? 0).toLocaleString(), label: 'Items Delivered' },
+              { value: impact?.sheltersSupported ?? 0, label: 'Shelters Supported' },
+              { value: impact?.completedDeliveries ?? 0, label: 'Deliveries Completed' },
+              { value: impact?.activeVolunteers ?? 0, label: 'Active Volunteers' },
             ].map(item => (
               <div key={item.label} className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
                 <div className="text-3xl font-bold text-[#142B45]">{item.value}</div>
