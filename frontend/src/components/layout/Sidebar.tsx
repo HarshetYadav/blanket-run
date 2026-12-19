@@ -7,11 +7,13 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  RefreshCw,
   Sparkles,
   Truck,
   User,
   FileText,
 } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import type { UserRole } from '../../types'
@@ -53,10 +55,12 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
-  const { user, logout } = useAuth()
+  const { user, logout, switchRole } = useAuth()
   const location = useLocation()
   const role = user?.role ?? 'volunteer'
+  const [rolePicker, setRolePicker] = useState(false)
 
+  const ALL_ROLES: UserRole[] = ['admin', 'donation_center', 'shelter', 'volunteer']
   const visibleItems = NAV_ITEMS.filter(item => item.roles.includes(role))
 
   return (
@@ -96,10 +100,36 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       {/* User / Role */}
       {!collapsed && user && (
-        <div className="px-3 pb-3 border-t border-white/10 pt-3">
-          <div className={`text-[10px] font-semibold px-2 py-1 rounded-md inline-block mb-2 ${ROLE_COLORS[role]}`}>
-            {ROLE_LABELS[role]}
+        <div className="px-3 pb-3 border-t border-white/10 pt-3 space-y-2">
+          {/* Role switcher */}
+          <div className="relative">
+            <button
+              onClick={() => setRolePicker(p => !p)}
+              className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors group"
+              title="Switch role"
+            >
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${ROLE_COLORS[role]}`}>
+                {ROLE_LABELS[role]}
+              </span>
+              <RefreshCw size={12} className="text-white/40 group-hover:text-white/80 transition-colors" />
+            </button>
+            {rolePicker && (
+              <div className="absolute bottom-full left-0 mb-1 w-full bg-[#1e3d5e] border border-white/15 rounded-xl overflow-hidden shadow-xl z-50">
+                <p className="text-[10px] text-white/40 uppercase tracking-widest px-3 pt-2 pb-1">Switch Role</p>
+                {ALL_ROLES.map(r => (
+                  <button
+                    key={r}
+                    onClick={() => { switchRole(r); setRolePicker(false) }}
+                    className={`w-full text-left px-3 py-2 text-xs hover:bg-white/10 transition-colors flex items-center gap-2 ${r === role ? 'text-white font-semibold' : 'text-white/70'}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${r === role ? 'bg-[#F59E42]' : 'bg-transparent'}`} />
+                    {ROLE_LABELS[r]}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-full bg-[#F59E42] flex items-center justify-center flex-shrink-0">
               <User size={14} className="text-white" />
