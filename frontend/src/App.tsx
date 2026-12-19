@@ -5,12 +5,14 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { ActivityPage } from './pages/ActivityPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeliveriesPage } from './pages/DeliveriesPage'
+import { DeliveryDetailPage } from './pages/DeliveryDetailPage'
 import { ImpactPage } from './pages/ImpactPage'
 import { InventoryPage } from './pages/InventoryPage'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { MatchesPage } from './pages/MatchesPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { RequestDetailPage } from './pages/RequestDetailPage'
 import { RequestsPage } from './pages/RequestsPage'
 
 const qc = new QueryClient({
@@ -41,8 +43,10 @@ function AppRoutes() {
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="requests" element={<RequestsPage />} />
+        <Route path="requests/:requestId" element={<RequestDetailPage />} />
         <Route path="matches" element={<MatchesPage />} />
         <Route path="deliveries" element={<DeliveriesPage />} />
+        <Route path="deliveries/:deliveryId" element={<DeliveryDetailPage />} />
         <Route path="impact" element={<ImpactPage />} />
         <Route path="activity" element={<ActivityPage />} />
       </Route>
