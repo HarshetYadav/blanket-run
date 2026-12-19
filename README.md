@@ -4,7 +4,7 @@
 
 A serverless, AWS-powered winter relief logistics platform connecting donation centers, shelters, and volunteers to coordinate the collection and delivery of winter essentials in real time.
 
-Built for the **Amazon Web Services × WeMakeDevs Winter Hacks 2024** hackathon.
+Built for the **Amazon Web Services × WeMakeDevs Winter Hacks 2026** hackathon.
 
 ---
 

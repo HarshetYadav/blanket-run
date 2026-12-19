@@ -69,7 +69,7 @@ export function LandingPage() {
         <div className="relative max-w-6xl mx-auto px-6 py-24 text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 text-sm text-white/80 mb-6">
             <span className="w-2 h-2 rounded-full bg-[#F59E42] animate-pulse" />
-            AWS × WeMakeDevs Winter Hacks 2024
+            AWS × WeMakeDevs Winter Hacks 2026
           </div>
           <h1 className="text-5xl md:text-6xl font-bold leading-tight mb-6 max-w-4xl mx-auto">
             Deliver warmth<br />
@@ -216,7 +216,7 @@ export function LandingPage() {
           <div className="flex items-center gap-4">
             <span>Built with React, Python, AWS Lambda, DynamoDB</span>
             <span className="text-white/30">|</span>
-            <span>AWS × WeMakeDevs Winter Hacks 2024</span>
+            <span>AWS × WeMakeDevs Winter Hacks 2026</span>
           </div>
         </div>
       </footer>
