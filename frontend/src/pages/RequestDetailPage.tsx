@@ -1,15 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  AlertCircle,
-  ArrowLeft,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  MapPin,
-  Phone,
-  User,
-} from 'lucide-react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
+import { ArrowLeft, MapPin, Package, Phone, User } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
 import * as api from '../api/demoApi'
 import { urgencyBadge, statusBadge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
@@ -17,237 +8,156 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { ErrorState, LoadingState } from '../components/ui/EmptyState'
 import { useAuth } from '../context/AuthContext'
 
+function InfoRow({ label, value, icon: Icon }: { label: string; value: string | number; icon?: React.ComponentType<{ size?: number; className?: string }> }) {
+  return (
+    <div className="flex items-start gap-3 py-2 border-b border-slate-50 last:border-0">
+      {Icon && <Icon size={15} className="text-[#64748B] mt-0.5 flex-shrink-0" />}
+      <div className="flex-1 min-w-0">
+        <div className="text-xs text-[#64748B]">{label}</div>
+        <div className="text-sm font-medium text-[#172B4D] mt-0.5">{value}</div>
+      </div>
+    </div>
+  )
+}
+
 export function RequestDetailPage() {
-  const { requestId } = useParams<{ requestId: string }>()
+  const { requestId: id } = useParams<{ requestId: string }>()
   const { user } = useAuth()
   const qc = useQueryClient()
-  const navigate = useNavigate()
 
   const { data: request, isLoading, error, refetch } = useQuery({
-    queryKey: ['request', requestId],
-    queryFn: () => api.getRequest(requestId!),
-    enabled: !!requestId,
+    queryKey: ['request', id],
+    queryFn: () => api.getRequest(id!),
+    enabled: !!id,
   })
 
   const { data: deliveries } = useQuery({
-    queryKey: ['deliveries', { requestId }],
-    queryFn: () => api.getDeliveries({ requestId }),
-    enabled: !!requestId,
+    queryKey: ['deliveries', { requestId: id }],
+    queryFn: () => api.getDeliveries({ requestId: id }),
+    enabled: !!id,
   })
 
-  const { mutate: cancelRequest, isPending: cancelling } = useMutation({
-    mutationFn: () => api.cancelRequest(requestId!),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['requests'] })
-      qc.invalidateQueries({ queryKey: ['request', requestId] })
-      qc.invalidateQueries({ queryKey: ['dashboard-kpis'] })
-      navigate('/requests')
-    },
+  const { mutate: cancel, isPending } = useMutation({
+    mutationFn: () => api.cancelRequest(id!),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['request', id] }),
   })
 
-  if (isLoading) return <LoadingState rows={4} />
-  if (error || !request) return <ErrorState onRetry={refetch} />
+  if (isLoading) return <LoadingState rows={5} />
+  if (error || !request) return <ErrorState onRetry={refetch} message="Request not found." />
 
   const remaining = request.requestedQuantity - request.allocatedQuantity
-  const pct = Math.round((request.allocatedQuantity / request.requestedQuantity) * 100)
-  const canCancel = request.status === 'OPEN' && (user?.role === 'shelter' || user?.role === 'admin')
+  const pctAllocated = Math.round((request.allocatedQuantity / request.requestedQuantity) * 100)
+  const pctDelivered = Math.round((request.deliveredQuantity / request.requestedQuantity) * 100)
+
+  const canCancel = (user?.role === 'shelter' || user?.role === 'admin') && request.status === 'OPEN'
 
   return (
-    <div className="space-y-6">
-      {/* Back + header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link to="/requests">
-            <Button variant="outline" size="sm">
-              <ArrowLeft size={15} /> Back
-            </Button>
-          </Link>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-bold text-[#172B4D]">{request.shelterName}</h2>
-              {urgencyBadge(request.urgency)}
-              {statusBadge(request.status)}
-            </div>
-            <p className="text-xs text-[#64748B] mt-0.5 font-mono">{request.requestId}</p>
-          </div>
+    <div className="space-y-6 max-w-3xl">
+      <Link to="/requests">
+        <Button variant="ghost" size="sm">
+          <ArrowLeft size={15} /> Back to Requests
+        </Button>
+      </Link>
+
+      {/* Header */}
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h2 className="text-xl font-bold text-[#172B4D]">{request.shelterName}</h2>
+          <p className="text-sm text-[#64748B] mt-0.5">{request.requestedQuantity} {request.category} · {request.city} · Due {request.requiredBy}</p>
         </div>
-        {canCancel && (
-          <Button variant="danger" size="sm" loading={cancelling} onClick={() => cancelRequest()}>
+        <div className="flex items-center gap-2">
+          {urgencyBadge(request.urgency)}
+          {statusBadge(request.status)}
+        </div>
+      </div>
+
+      {/* Fulfillment progress */}
+      <Card>
+        <CardHeader><CardTitle>Fulfillment Progress</CardTitle></CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-3 gap-4 mb-4">
+            {[
+              { label: 'Requested', value: request.requestedQuantity, color: 'bg-slate-400' },
+              { label: 'Allocated', value: request.allocatedQuantity, pct: pctAllocated, color: 'bg-amber-500' },
+              { label: 'Delivered', value: request.deliveredQuantity, pct: pctDelivered, color: 'bg-green-500' },
+            ].map(item => (
+              <div key={item.label} className="text-center p-3 bg-slate-50 rounded-lg">
+                <div className="text-2xl font-bold text-[#172B4D]">{item.value}</div>
+                <div className="text-xs text-[#64748B] mt-0.5">{item.label}</div>
+                {'pct' in item && (
+                  <>
+                    <div className="mt-2 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.pct}%` }} />
+                    </div>
+                    <div className="text-xs text-[#64748B] mt-1">{item.pct}%</div>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+          {remaining > 0 && (
+            <p className="text-sm text-center text-amber-700 bg-amber-50 rounded-lg py-2">
+              {remaining} items still needed
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Details */}
+      <div className="grid md:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader><CardTitle>Request Details</CardTitle></CardHeader>
+          <CardContent>
+            <InfoRow label="Shelter" value={request.shelterName ?? request.shelterId} icon={Package} />
+            <InfoRow label="Category" value={request.category} icon={Package} />
+            <InfoRow label="Urgency" value={request.urgency} />
+            <InfoRow label="Required By" value={request.requiredBy} />
+            {request.notes && <InfoRow label="Notes" value={request.notes} />}
+            <InfoRow label="Created" value={new Date(request.createdAt).toLocaleDateString('en-IN')} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Delivery Location</CardTitle></CardHeader>
+          <CardContent>
+            <InfoRow label="City" value={request.city} icon={MapPin} />
+            <InfoRow label="Delivery Address" value={request.deliveryAddress} icon={MapPin} />
+            <InfoRow label="Contact Name" value={request.contactName} icon={User} />
+            <InfoRow label="Contact Phone" value={request.contactPhone} icon={Phone} />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Linked deliveries */}
+      {deliveries && deliveries.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle>Linked Deliveries</CardTitle></CardHeader>
+          <div className="divide-y divide-slate-50">
+            {deliveries.map(d => (
+              <div key={d.deliveryId} className="flex items-center justify-between px-6 py-3">
+                <div>
+                  <span className="font-mono text-xs text-[#64748B]">#{d.deliveryId.slice(-6).toUpperCase()}</span>
+                  <span className="ml-3 text-sm text-[#172B4D]">{d.quantity} items</span>
+                  {d.volunteerName && <span className="ml-2 text-xs text-[#64748B]">· {d.volunteerName}</span>}
+                </div>
+                <div className="flex items-center gap-3">
+                  {statusBadge(d.status)}
+                  <Link to={`/deliveries/${d.deliveryId}`} className="text-xs text-[#F59E42] hover:underline">View</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* Cancel */}
+      {canCancel && (
+        <div className="flex justify-end">
+          <Button variant="danger" loading={isPending} onClick={() => cancel()}>
             Cancel Request
           </Button>
-        )}
-      </div>
-
-      <div className="grid md:grid-cols-3 gap-6">
-        {/* Main details */}
-        <div className="md:col-span-2 space-y-6">
-          <Card>
-            <CardHeader><CardTitle>Request Details</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <div className="text-xs text-[#64748B] mb-1">Category</div>
-                  <div className="font-semibold text-[#172B4D]">{request.category}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-[#64748B] mb-1">Quantity Requested</div>
-                  <div className="font-semibold text-[#172B4D]">{request.requestedQuantity.toLocaleString()}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-[#64748B] mb-1">Urgency</div>
-                  <div>{urgencyBadge(request.urgency)}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-[#64748B] mb-1">Status</div>
-                  <div>{statusBadge(request.status)}</div>
-                </div>
-              </div>
-
-              {/* Progress bar */}
-              <div>
-                <div className="flex justify-between text-xs text-[#64748B] mb-1">
-                  <span>Allocation progress</span>
-                  <span>{pct}%</span>
-                </div>
-                <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                  <div
-                    className="h-full bg-[#F59E42] rounded-full transition-all"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <div className="flex justify-between text-xs text-[#64748B] mt-1">
-                  <span>{request.allocatedQuantity} allocated</span>
-                  <span>{remaining > 0 ? `${remaining} still needed` : '✓ Fully allocated'}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                <div>
-                  <div className="text-xs text-[#64748B] mb-1">Delivered</div>
-                  <div className="font-semibold text-green-600">{request.deliveredQuantity.toLocaleString()}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-[#64748B] mb-1">Remaining</div>
-                  <div className="font-semibold text-[#172B4D]">{Math.max(0, remaining).toLocaleString()}</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Deliveries for this request */}
-          <Card>
-            <CardHeader><CardTitle>Linked Deliveries</CardTitle></CardHeader>
-            <CardContent className="p-0">
-              {!deliveries || deliveries.length === 0 ? (
-                <div className="px-6 py-8 text-center text-sm text-[#64748B]">
-                  No deliveries yet. A delivery is created when an admin approves an allocation.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {deliveries.map(d => (
-                    <div key={d.deliveryId} className="flex items-center justify-between px-6 py-3">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-xs text-[#64748B]">#{d.deliveryId.slice(-6).toUpperCase()}</span>
-                          {statusBadge(d.status)}
-                          <span className="text-sm text-[#172B4D]">{d.quantity} {d.category}</span>
-                        </div>
-                        {d.volunteerName && (
-                          <div className="text-xs text-[#64748B] mt-0.5">Volunteer: {d.volunteerName}</div>
-                        )}
-                      </div>
-                      <Link to={`/deliveries/${d.deliveryId}`}>
-                        <Button variant="outline" size="sm">View</Button>
-                      </Link>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
         </div>
-
-        {/* Sidebar */}
-        <div className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle>Location</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-start gap-2">
-                <MapPin size={15} className="text-[#F59E42] mt-0.5 flex-shrink-0" />
-                <div>
-                  <div className="text-xs text-[#64748B]">City</div>
-                  <div className="text-sm font-medium text-[#172B4D]">{request.city}</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-2">
-                <MapPin size={15} className="text-slate-400 mt-0.5 flex-shrink-0" />
-                <div>
-                  <div className="text-xs text-[#64748B]">Delivery Address</div>
-                  <div className="text-sm text-[#172B4D]">{request.deliveryAddress}</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle>Contact</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2">
-                <User size={15} className="text-slate-400 flex-shrink-0" />
-                <div className="text-sm text-[#172B4D]">{request.contactName}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone size={15} className="text-slate-400 flex-shrink-0" />
-                <div className="text-sm text-[#172B4D]">{request.contactPhone}</div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle>Timeline</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Calendar size={15} className="text-[#F59E42] flex-shrink-0" />
-                <div>
-                  <div className="text-xs text-[#64748B]">Required By</div>
-                  <div className="text-sm font-medium text-[#172B4D]">{request.requiredBy}</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Clock size={15} className="text-slate-400 flex-shrink-0" />
-                <div>
-                  <div className="text-xs text-[#64748B]">Created</div>
-                  <div className="text-sm text-[#172B4D]">{new Date(request.createdAt).toLocaleDateString()}</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 size={15} className="text-slate-400 flex-shrink-0" />
-                <div>
-                  <div className="text-xs text-[#64748B]">Last Updated</div>
-                  <div className="text-sm text-[#172B4D]">{new Date(request.updatedAt).toLocaleDateString()}</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {request.notes && (
-            <Card>
-              <CardHeader><CardTitle>Notes</CardTitle></CardHeader>
-              <CardContent>
-                <p className="text-sm text-[#64748B] leading-relaxed">{request.notes}</p>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Concurrency note for admins */}
-          {user?.role === 'admin' && request.status === 'OPEN' && (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700 flex items-start gap-2">
-              <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />
-              <span>Allocations use DynamoDB transactions. If two admins approve the same donation simultaneously, only one succeeds — the other gets a 409 conflict.</span>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   )
 }

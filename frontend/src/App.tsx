@@ -6,6 +6,7 @@ import { ActivityPage } from './pages/ActivityPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeliveriesPage } from './pages/DeliveriesPage'
 import { DeliveryDetailPage } from './pages/DeliveryDetailPage'
+import { DonationDetailPage } from './pages/DonationDetailPage'
 import { ImpactPage } from './pages/ImpactPage'
 import { InventoryPage } from './pages/InventoryPage'
 import { LandingPage } from './pages/LandingPage'
@@ -42,6 +43,7 @@ function AppRoutes() {
       >
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="inventory" element={<InventoryPage />} />
+        <Route path="inventory/:id" element={<DonationDetailPage />} />
         <Route path="requests" element={<RequestsPage />} />
         <Route path="requests/:requestId" element={<RequestDetailPage />} />
         <Route path="matches" element={<MatchesPage />} />
