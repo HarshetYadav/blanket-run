@@ -27,6 +27,7 @@ export function MatchesPage() {
   const qc = useQueryClient()
   const [confirmMatch, setConfirmMatch] = useState<Match | null>(null)
   const [successMsg, setSuccessMsg] = useState('')
+  const [conflictMsg, setConflictMsg] = useState('')
 
   const { data: matches, isLoading, error, refetch } = useQuery({
     queryKey: ['matches'],
@@ -45,6 +46,14 @@ export function MatchesPage() {
       setConfirmMatch(null)
       setSuccessMsg(`Allocated ${match.suggestedQuantity} ${match.donation.category} from ${match.donation.organizationName} to ${match.request.shelterName}`)
       setTimeout(() => setSuccessMsg(''), 5000)
+    },
+    onError: (err: Error & { code?: string }) => {
+      setConfirmMatch(null)
+      if (err.code === 'INSUFFICIENT_INVENTORY' || err.message.includes('Insufficient')) {
+        setConflictMsg('⚡ Transaction conflict: inventory changed between your read and write. Another admin approved this allocation first. This is exactly what DynamoDB TransactWriteItems prevents — your write was rejected with a ConditionalCheckFailed. Refresh to see current state.')
+      } else {
+        setConflictMsg(`Allocation failed: ${err.message}`)
+      }
     },
   })
 
@@ -78,6 +87,17 @@ export function MatchesPage() {
         <div className="flex items-center gap-3 p-4 rounded-xl bg-green-50 border border-green-200 text-green-700">
           <CheckCircle size={18} className="flex-shrink-0" />
           <span className="text-sm font-medium">{successMsg}. Delivery task created.</span>
+        </div>
+      )}
+
+      {conflictMsg && (
+        <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
+          <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="text-sm font-semibold mb-1">DynamoDB Transaction Rejected</p>
+            <p className="text-sm">{conflictMsg}</p>
+          </div>
+          <button onClick={() => setConflictMsg('')} className="text-red-400 hover:text-red-600 text-xs underline flex-shrink-0">Dismiss</button>
         </div>
       )}
 

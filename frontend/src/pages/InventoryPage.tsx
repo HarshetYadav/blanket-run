@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Package, Search, Filter } from 'lucide-react'
+import { Plus, Package, Search, Filter, MapPin } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -18,6 +18,58 @@ import { DEMO_ORGANIZATIONS } from '../data/demoData'
 import type { ItemCategory } from '../types'
 
 const CATEGORIES: ItemCategory[] = ['Blankets', 'Jackets', 'Sweaters', 'Winter Clothing', 'Socks', 'Sleeping Bags', 'Other']
+
+function NearbyRequestsPanel({ cities }: { cities: string[] }) {
+  const { data: allRequests } = useQuery({
+    queryKey: ['requests', { status: 'OPEN' }],
+    queryFn: () => api.getRequests({ status: 'OPEN' }),
+  })
+
+  const nearby = (allRequests ?? []).filter(r =>
+    cities.some(c => c.toLowerCase() === r.city.toLowerCase())
+  )
+
+  if (nearby.length === 0) return null
+
+  return (
+    <Card>
+      <CardContent className="py-4">
+        <div className="flex items-center gap-2 mb-3">
+          <MapPin size={16} className="text-[#F59E42]" />
+          <span className="font-semibold text-[#172B4D] text-sm">Nearby Shelter Requests</span>
+          <span className="text-xs text-[#64748B]">— open requests in the same cities as your donations</span>
+        </div>
+        <div className="space-y-2">
+          {nearby.slice(0, 5).map(r => {
+            const remaining = r.requestedQuantity - r.allocatedQuantity
+            return (
+              <div key={r.requestId} className="flex items-center justify-between gap-4 p-3 bg-orange-50 rounded-lg border border-orange-100">
+                <div className="flex items-center gap-3 min-w-0">
+                  <MapPin size={13} className="text-orange-400 flex-shrink-0" />
+                  <div className="min-w-0">
+                    <span className="font-medium text-[#172B4D] text-sm truncate block">{r.shelterName}</span>
+                    <span className="text-xs text-[#64748B]">{r.city} · {r.category}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 flex-shrink-0">
+                  <span className="text-sm font-semibold text-orange-600">{remaining} needed</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                    r.urgency === 'Critical' ? 'bg-red-100 text-red-700' :
+                    r.urgency === 'High' ? 'bg-orange-100 text-orange-700' :
+                    'bg-yellow-100 text-yellow-700'
+                  }`}>{r.urgency}</span>
+                </div>
+              </div>
+            )
+          })}
+          {nearby.length > 5 && (
+            <p className="text-xs text-[#64748B] px-1">+{nearby.length - 5} more requests in nearby cities</p>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
 
 const donationSchema = z.object({
   itemName: z.string().min(2, 'Item name required'),
@@ -146,38 +198,53 @@ export function InventoryPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100">
-                  {['Item', 'Category', 'Organization', 'Available', 'Reserved', 'Delivered', 'Total', 'Status', ''].map(h => (
+                  {['Item', 'Category', 'Organization', 'Available', 'Reserved', 'Delivered', 'Total', 'Invariant', 'Status', ''].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-[#64748B] uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {filtered.map(d => (
-                  <tr key={d.donationId} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-[#172B4D]">{d.itemName}</div>
-                      <div className="text-xs text-[#64748B]">{d.city} · {d.condition}</div>
-                    </td>
-                    <td className="px-4 py-3 text-[#64748B]">{d.category}</td>
-                    <td className="px-4 py-3 text-[#172B4D] max-w-[150px] truncate">{d.organizationName}</td>
-                    <td className="px-4 py-3 font-semibold text-green-600">{d.availableQuantity}</td>
-                    <td className="px-4 py-3 font-semibold text-amber-600">{d.reservedQuantity}</td>
-                    <td className="px-4 py-3 font-semibold text-blue-600">{d.deliveredQuantity}</td>
-                    <td className="px-4 py-3 text-[#64748B]">{d.totalQuantity}</td>
-                    <td className="px-4 py-3">{statusBadge(d.status)}</td>
-                    <td className="px-4 py-3">
-                      <Link to={`/inventory/${d.donationId}`} className="text-xs text-[#F59E42] hover:underline whitespace-nowrap">View →</Link>
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map(d => {
+                  const sum = d.availableQuantity + d.reservedQuantity + d.deliveredQuantity
+                  const invariantOk = sum === d.totalQuantity
+                  return (
+                    <tr key={d.donationId} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-[#172B4D]">{d.itemName}</div>
+                        <div className="text-xs text-[#64748B]">{d.city} · {d.condition}</div>
+                      </td>
+                      <td className="px-4 py-3 text-[#64748B]">{d.category}</td>
+                      <td className="px-4 py-3 text-[#172B4D] max-w-[150px] truncate">{d.organizationName}</td>
+                      <td className="px-4 py-3 font-semibold text-green-600">{d.availableQuantity}</td>
+                      <td className="px-4 py-3 font-semibold text-amber-600">{d.reservedQuantity}</td>
+                      <td className="px-4 py-3 font-semibold text-blue-600">{d.deliveredQuantity}</td>
+                      <td className="px-4 py-3 text-[#64748B]">{d.totalQuantity}</td>
+                      <td className="px-4 py-3">
+                        <span title={invariantOk ? `${d.availableQuantity}+${d.reservedQuantity}+${d.deliveredQuantity} = ${d.totalQuantity}` : `Sum ${sum} ≠ Total ${d.totalQuantity}`}
+                          className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${invariantOk ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
+                          {invariantOk ? '✓ balanced' : '✗ mismatch'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">{statusBadge(d.status)}</td>
+                      <td className="px-4 py-3">
+                        <Link to={`/inventory/${d.donationId}`} className="text-xs text-[#F59E42] hover:underline whitespace-nowrap">View →</Link>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
             <div className="px-4 py-3 border-t border-slate-100 text-xs text-[#64748B]">
-              Showing {filtered.length} of {donations?.length ?? 0} donations
+              Showing {filtered.length} of {donations?.length ?? 0} donations · <span className="font-medium text-[#172B4D]">Invariant:</span> Available + Reserved + Delivered = Total (verified per row)
             </div>
           </div>
         )}
       </Card>
+
+      {/* Nearby Requests — shown to donation centres and admins */}
+      {(user?.role === 'donation_center' || user?.role === 'admin') && (
+        <NearbyRequestsPanel cities={[...new Set((donations ?? []).map(d => d.city))]} />
+      )}
 
       {/* Add Donation Modal */}
       <Modal open={modalOpen} onClose={() => { setModalOpen(false); reset() }} title="Add Donation" size="lg">
