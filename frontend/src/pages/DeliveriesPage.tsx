@@ -6,6 +6,7 @@ import * as api from '../api/demoApi'
 import { urgencyBadge, statusBadge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent } from '../components/ui/Card'
+import { ConcurrencyDemo } from '../components/ui/ConcurrencyDemo'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/EmptyState'
 import { Input, Select } from '../components/ui/Input'
 import { KpiCard } from '../components/ui/KpiCard'
@@ -113,6 +114,19 @@ export function DeliveriesPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Concurrency demo — visible to admin and volunteer */}
+      {(user?.role === 'admin' || user?.role === 'volunteer') && (
+        <ConcurrencyDemo
+          availableDeliveryId={
+            (deliveries ?? []).find(d => d.status === 'AVAILABLE')?.deliveryId ?? null
+          }
+          onRaceComplete={() => {
+            qc.invalidateQueries({ queryKey: ['deliveries'] })
+            qc.invalidateQueries({ queryKey: ['dashboard-kpis'] })
+          }}
+        />
+      )}
 
       {/* Delivery cards */}
       {filtered.length === 0 ? (
