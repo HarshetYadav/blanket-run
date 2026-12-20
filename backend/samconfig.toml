@@ -1,0 +1,16 @@
+[default.global.parameters]
+stack_name = "blanket-run"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true
+region = "ap-south-1"
+parameter_overrides = "Environment=dev DemoMode=false"
+
+[default.sync.parameters]
+watch = true
